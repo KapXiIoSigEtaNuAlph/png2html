@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PNG to HTML Converter (Light Mode)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      margin: 0;
+      padding: 24px;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.5rem;
+    }
+    p {
+      margin: 0 0 20px;
+      color: #475569;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      padding: 16px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.85rem;
+      color: #334155;
+    }
+    input[type="number"], select {
+      background: #f8fafc;
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 0.9rem;
+    }
+    button {
+      background: #2563eb;
+      color: #ffffff;
+      border: none;
+      border-radius: 6px;
+      padding: 9px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #1d4ed8;
+    }
+    button.secondary {
+      background: #e2e8f0;
+      color: #0f172a;
+    }
+    button.secondary:hover {
+      background: #cbd5e1;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 800px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .panel {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 16px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .panel h2 {
+      margin: 0 0 12px;
+      font-size: 1rem;
+    }
+    #preview {
+      max-width: 100%;
+      max-height: 360px;
+      border-radius: 6px;
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: auto;
+      padding: 8px;
+    }
+    textarea {
+      width: 100%;
+      height: 360px;
+      background: #f8fafc;
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      resize: vertical;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>PNG to HTML Converter</h1>
+    <p>Upload a PNG to convert its pixels into standalone HTML/CSS or HTML text art.</p>
+
+    <div class="controls">
+      <label>
+        PNG File
+        <input id="fileInput" type="file" accept="image/png,image/*" />
+      </label>
+
+      <label>
+        Width (pixels / columns)
+        <input id="widthInput" type="number" min="8" max="160" value="48" />
+      </label>
+
+      <label>
+        Output Mode
+        <select id="modeSelect">
+          <option value="grid">Color Grid (CSS Grid + divs)</option>
+          <option value="ascii">Colored ASCII (&lt;pre&gt; blocks)</option>
+        </select>
+      </label>
+
+      <button id="convertBtn" type="button">Convert</button>
+      <button id="copyBtn" class="secondary" type="button">Copy HTML</button>
+    </div>
+
+    <div class="grid">
+      <div class="panel">
+        <h2>Rendered HTML Preview</h2>
+        <div id="preview"><span style="color:#64748b;">Select a PNG and click Convert.</span></div>
+      </div>
+
+      <div class="panel">
+        <h2>Generated HTML Code</h2>
+        <textarea id="outputCode" placeholder="Generated HTML will appear here..."></textarea>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="canvas" style="display:none;"></canvas>
+
+  <script>
+    const fileInput = document.getElementById("fileInput");
+    const widthInput = document.getElementById("widthInput");
+    const modeSelect = document.getElementById("modeSelect");
+    const convertBtn = document.getElementById("convertBtn");
+    const copyBtn = document.getElementById("copyBtn");
+    const preview = document.getElementById("preview");
+    const outputCode = document.getElementById("outputCode");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+    let loadedImage = null;
+
+    fileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const img = new Image();
+        img.onload = () => {
+          loadedImage = img;
+          convertToHtml();
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    convertBtn.addEventListener("click", convertToHtml);
+
+    copyBtn.addEventListener("click", async () => {
+      if (!outputCode.value) return;
+      await navigator.clipboard.writeText(outputCode.value);
+      const original = copyBtn.textContent;
+      copyBtn.textContent = "Copied!";
+      setTimeout(() => (copyBtn.textContent = original), 1200);
+    });
+
+    function convertToHtml() {
+      if (!loadedImage) {
+        alert("Please choose a PNG image first.");
+        return;
+      }
+
+      const targetWidth = Math.max(8, Math.min(160, parseInt(widthInput.value, 10) || 48));
+      const aspectRatio = loadedImage.naturalHeight / loadedImage.naturalWidth;
+      const targetHeight = Math.max(1, Math.round(targetWidth * aspectRatio));
+
+      canvas.width = targetWidth;
+      canvas.height = targetHeight;
+      ctx.clearRect(0, 0, targetWidth, targetHeight);
+      ctx.drawImage(loadedImage, 0, 0, targetWidth, targetHeight);
+
+      const { data } = ctx.getImageData(0, 0, targetWidth, targetHeight);
+      const mode = modeSelect.value;
+
+      const html = mode === "grid"
+        ? buildColorGridHtml(data, targetWidth, targetHeight)
+        : buildAsciiHtml(data, targetWidth, targetHeight);
+
+      outputCode.value = html;
+      preview.innerHTML = html;
+    }
+
+    function buildColorGridHtml(data, w, h) {
+      const cells = [];
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const a = +(data[i + 3] / 255).toFixed(2);
+        const color = a === 0 ? "transparent" : `rgba(${r},${g},${b},${a})`;
+        cells.push(`<span style="background:${color};"></span>`);
+      }
+
+      return [
+        `<div style="display:grid;grid-template-columns:repeat(${w},6px);grid-auto-rows:6px;line-height:0;">`,
+        `  ${cells.join("")}`,
+        `</div>`
+      ].join("\n");
+    }
+
+    function buildAsciiHtml(data, w, h) {
+      const ramp = "@%#*+=-:. ";
+      const lines = [];
+
+      for (let y = 0; y < h; y++) {
+        let row = "";
+        for (let x = 0; x < w; x++) {
+          const idx = (y * w + x) * 4;
+          const r = data[idx];
+          const g = data[idx + 1];
+          const b = data[idx + 2];
+          const a = data[idx + 3];
+
+          if (a < 20) {
+            row += " ";
+            continue;
+          }
+
+          const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+          const charIdx = Math.min(ramp.length - 1, Math.floor(lum * ramp.length));
+          const ch = ramp[charIdx];
+          row += `<span style="color:rgb(${r},${g},${b});">${ch}</span>`;
+        }
+        lines.push(row);
+      }
+
+      return [
+        `<pre style="margin:0;font-family:monospace;font-size:8px;line-height:8px;letter-spacing:0;">`,
+        lines.join("\n"),
+        `</pre>`
+      ].join("\n");
+    }
+  </script>
+</body>
+</html>
